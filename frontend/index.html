@@ -12,6 +12,7 @@
     body { background: #070b14; color: #e2e8f0; font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; }
     .glass { background: rgba(15, 23, 42, 0.82); border: 1px solid rgba(148, 163, 184, 0.14); backdrop-filter: blur(10px); }
     #map { height: 420px; border-radius: 0.75rem; background: #0b1220; }
+    .leaflet-tile-pane { filter: brightness(0.72) invert(0.95) contrast(1.12) hue-rotate(195deg) saturate(0.55); }
     .leaflet-popup-content-wrapper { background: #0f172a; color: #f8fafc; border: 1px solid #334155; }
     .leaflet-popup-tip { background: #0f172a; }
     input[type="range"] { accent-color: #f97316; }
@@ -254,9 +255,9 @@
 
     function initMap() {
       map = L.map("map", { scrollWheelZoom: false }).setView([29.35, 76.6], 7);
-      L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
-        attribution: "&copy; OpenStreetMap &copy; CARTO",
-        maxZoom: 14,
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        attribution: "&copy; OpenStreetMap contributors",
+        maxZoom: 18,
       }).addTo(map);
       layerGroup = L.layerGroup().addTo(map);
     }
