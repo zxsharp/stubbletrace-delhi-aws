@@ -32,18 +32,46 @@ def compass_label(deg: float) -> str:
 
 def compute_attribution(snapshot: Dict[str, Any], overrides: Dict[str, Any] | None = None) -> Dict[str, Any]:
     ov = overrides or {}
-    stations = snapshot.get("stations", [])
+    all_stations = snapshot.get("stations", [])
+    station_id = str(ov.get("station_id") or "all").strip()
+    if station_id and station_id != "all":
+        matched = [s for s in all_stations if s.get("id") == station_id]
+        stations = matched if matched else all_stations
+    else:
+        stations = all_stations
     n = max(1, len(stations))
 
-    avg_pm25 = sum(s["pm25"] for s in stations) / n
+    hour_idx_raw = ov.get("hour_index")
+    use_hour_idx = None
+    if hour_idx_raw is not None:
+        try:
+            hi = int(hour_idx_raw)
+            sample_len = len(stations[0].get("hourly_pm25", [])) if stations else 0
+            if sample_len > 0:
+                use_hour_idx = max(0, min(sample_len - 1, hi))
+        except (TypeError, ValueError):
+            use_hour_idx = None
+
+    if use_hour_idx is not None:
+        avg_pm25 = sum(float(s["hourly_pm25"][use_hour_idx]) for s in stations if len(s.get("hourly_pm25", [])) > use_hour_idx) / n
+        avg_wind_speed_base = sum(float(s["hourly_wind_speed"][use_hour_idx]) for s in stations if len(s.get("hourly_wind_speed", [])) > use_hour_idx) / n
+        avg_wind_dir_base = sum(float(s["hourly_wind_dir"][use_hour_idx]) for s in stations if len(s.get("hourly_wind_dir", [])) > use_hour_idx) / n
+        avg_blh = sum(float(s["hourly_blh"][use_hour_idx]) for s in stations if len(s.get("hourly_blh", [])) > use_hour_idx) / n
+        selected_timestamp = stations[0]["hourly_times"][use_hour_idx] if len(stations[0].get("hourly_times", [])) > use_hour_idx else "Current"
+    else:
+        avg_pm25 = sum(s["pm25"] for s in stations) / n
+        avg_wind_speed_base = sum(s["wind_speed_kmh"] for s in stations) / n
+        avg_wind_dir_base = sum(s["wind_dir_deg"] for s in stations) / n
+        avg_blh = sum(s["boundary_layer_m"] for s in stations) / n
+        selected_timestamp = "Live"
+
     avg_pm10 = sum(s["pm10"] for s in stations) / n
     avg_no2 = sum(s["no2"] for s in stations) / n
     avg_so2 = sum(s["so2"] for s in stations) / n
     avg_co = sum(s["co"] for s in stations) / n
     avg_dust = sum(s["dust"] for s in stations) / n
-    avg_blh = sum(s["boundary_layer_m"] for s in stations) / n
-    avg_wind_speed = float(ov.get("wind_speed_kmh", sum(s["wind_speed_kmh"] for s in stations) / n))
-    avg_wind_dir = float(ov.get("wind_dir_deg", sum(s["wind_dir_deg"] for s in stations) / n)) % 360
+    avg_wind_speed = float(ov.get("wind_speed_kmh", avg_wind_speed_base))
+    avg_wind_dir = float(ov.get("wind_dir_deg", avg_wind_dir_base)) % 360
 
     # What-If policy sliders (0 to 100% reduction)
     stubble_cut = max(0.0, min(100.0, float(ov.get("stubble_pct_cut", 0))))
@@ -156,6 +184,9 @@ def compute_attribution(snapshot: Dict[str, Any], overrides: Dict[str, Any] | No
 
     return {
         "ncr_summary": {
+            "station_id": station_id,
+            "station_name": stations[0]["name"] if len(stations) == 1 else "Delhi NCR Average (8 Stations)",
+            "selected_timestamp": selected_timestamp,
             "baseline_pm25": round(avg_pm25, 1),
             "baseline_aqi": baseline_aqi,
             "simulated_pm25": simulated_pm25,

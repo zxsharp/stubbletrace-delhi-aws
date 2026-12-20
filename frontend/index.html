@@ -28,10 +28,15 @@
           <p class="text-xs text-slate-400">Delhi NCR Real-Time Smog Source Attribution &amp; Wind-Plume Explainer</p>
         </div>
       </div>
-      <div class="flex items-center gap-2 text-xs">
+      <div class="flex flex-wrap items-center gap-2 text-xs">
+        <select id="stationSelect" class="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-slate-100 focus:border-amber-500 focus:outline-none">
+          <option value="all">All NCR (8-Station Avg)</option>
+        </select>
         <span id="liveBadge" class="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-3 py-1 text-emerald-300 border border-emerald-500/30">
           <span class="h-2 w-2 rounded-full bg-emerald-400 animate-pulse"></span> Loading live data…
         </span>
+        <a href="/api/export/csv" class="rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-slate-200 hover:bg-slate-700 transition">CSV</a>
+        <a href="/api/export/json" target="_blank" class="rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-slate-200 hover:bg-slate-700 transition">JSON</a>
         <button id="refreshBtn" class="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-slate-200 hover:bg-slate-700 transition">Refresh</button>
       </div>
     </div>
@@ -73,11 +78,26 @@
     <!-- AI Daily Smog Briefing -->
     <section class="glass rounded-xl p-4 border-l-4 border-l-orange-500">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <h2 class="text-sm font-semibold text-white">Why Did AQI Spike Today? — Daily Smog Briefing</h2>
+        <h2 class="text-sm font-semibold text-white">Why Did AQI Spike? — <span id="briefingScope" class="text-amber-300">Delhi NCR Average</span> <span id="briefingTime" class="ml-1 text-xs font-normal text-slate-400">(Live)</span></h2>
         <span id="briefingEngine" class="rounded bg-slate-800 px-2 py-0.5 text-[11px] text-slate-300">Amazon Bedrock</span>
       </div>
       <p id="briefingText" class="mt-2 text-sm leading-relaxed text-slate-200">Analyzing live Open-Meteo wind vectors, boundary layer height, and upwind fire corridors…</p>
       <ul id="whyList" class="mt-3 grid gap-1.5 text-xs text-slate-300 md:grid-cols-2"></ul>
+    </section>
+
+    <!-- 48-Hour Atmospheric Replay Scrubber -->
+    <section class="glass rounded-xl p-3.5 flex flex-wrap items-center gap-4">
+      <div class="flex items-center gap-2">
+        <button id="playReplayBtn" class="rounded-lg bg-orange-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-orange-400 transition">Play 48h Replay</button>
+        <button id="liveNowBtn" class="rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs text-slate-200 hover:bg-slate-700 transition">Live Now</button>
+      </div>
+      <div class="flex-1 min-w-[200px]">
+        <div class="flex justify-between text-[11px] text-slate-400 mb-1">
+          <span>Hourly Atmospheric Back-Trajectory Replay</span>
+          <span id="replayLabel" class="font-semibold text-sky-300">Live Snapshot</span>
+        </div>
+        <input id="timeScrubber" type="range" min="0" max="47" value="24" class="w-full" />
+      </div>
     </section>
 
     <!-- Map + Source Attribution -->
@@ -152,6 +172,46 @@
       </div>
     </section>
 
+    <!-- GRAP Action Playbook + Spike Alert Subscription -->
+    <section class="grid gap-5 lg:grid-cols-12">
+      <div class="glass rounded-xl p-4 lg:col-span-7">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h2 class="text-sm font-semibold text-white">GRAP Enforcement &amp; Citizen Action Playbook</h2>
+            <p class="text-xs text-slate-400">Auto-computed from current or simulated AQI stage.</p>
+          </div>
+          <span id="playbookBadge" class="rounded px-2.5 py-1 text-xs font-semibold bg-red-500/20 text-red-300">--</span>
+        </div>
+        <div class="grid gap-3 md:grid-cols-2 text-xs">
+          <div class="rounded-lg bg-slate-900/70 border border-slate-800 p-3">
+            <p class="font-semibold text-amber-300 mb-2">Authority Mandates (DPCC / CAQM)</p>
+            <ul id="authorityActions" class="space-y-1.5 list-disc list-inside text-slate-300"></ul>
+          </div>
+          <div class="rounded-lg bg-slate-900/70 border border-slate-800 p-3">
+            <p class="font-semibold text-emerald-300 mb-2">Citizen Health Actions</p>
+            <ul id="citizenActions" class="space-y-1.5 list-disc list-inside text-slate-300"></ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="glass rounded-xl p-4 lg:col-span-5">
+        <h2 class="text-sm font-semibold text-white">AQI Spike Alert Subscription (Amazon SNS)</h2>
+        <p class="text-xs text-slate-400 mb-3">Get notified when your selected station crosses your AQI threshold.</p>
+        <form id="alertForm" class="space-y-2.5 text-xs">
+          <div class="grid grid-cols-2 gap-2">
+            <select id="alertChannel" class="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-2 text-slate-100">
+              <option value="email">Email Alert</option>
+              <option value="sms">SMS Alert</option>
+            </select>
+            <input id="alertThreshold" type="number" min="50" max="500" value="300" class="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-2 text-slate-100" placeholder="Threshold AQI" />
+          </div>
+          <input id="alertTarget" type="text" required placeholder="you@example.com or +919876543210" class="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-slate-100 focus:border-orange-500 focus:outline-none" />
+          <button type="submit" class="w-full rounded-lg bg-gradient-to-r from-orange-500 to-red-600 px-4 py-2 font-semibold text-white hover:opacity-95 transition">Subscribe to Spike Alerts</button>
+          <p id="alertStatus" class="text-[11px] text-slate-400 min-h-[16px]"></p>
+        </form>
+      </div>
+    </section>
+
     <!-- Station Breakdown & Data Sources -->
     <section class="grid gap-5 lg:grid-cols-12">
       <div class="glass rounded-xl p-4 lg:col-span-8 overflow-x-auto">
@@ -187,6 +247,9 @@
   <script>
     let map, layerGroup, sourceChart, trendChart;
     let baselineLoaded = false;
+    let stationsPopulated = false;
+    let activeHourIndex = null;
+    let replayTimer = null;
     let debounceTimer = null;
 
     function initMap() {
@@ -341,10 +404,37 @@
       document.getElementById("kpiAligned").textContent = s.aligned_hotspots;
       document.getElementById("kpiTotalFires").textContent = s.total_hotspots;
 
+      document.getElementById("briefingScope").textContent = s.station_name || "Delhi NCR Average";
+      document.getElementById("briefingTime").textContent = `(${s.selected_timestamp || "Live"})`;
+      document.getElementById("replayLabel").textContent = s.selected_timestamp === "Live" ? "Live Snapshot" : s.selected_timestamp;
       document.getElementById("briefingEngine").textContent = data.attribution.ai_briefing.engine;
       document.getElementById("briefingText").textContent = data.attribution.ai_briefing.text;
       document.getElementById("whyList").innerHTML = (data.attribution.why_today || [])
         .map(r => `<li class="rounded-lg bg-slate-900/70 border border-slate-800 px-3 py-2">${r}</li>`).join("");
+
+      if (data.grap_playbook) {
+        const pb = data.grap_playbook;
+        document.getElementById("playbookBadge").textContent = `${pb.stage} (AQI ${pb.aqi})`;
+        document.getElementById("playbookBadge").style.backgroundColor = `${pb.color}33`;
+        document.getElementById("playbookBadge").style.color = "#f8fafc";
+        document.getElementById("authorityActions").innerHTML = (pb.authority_actions || []).map(a => `<li>${a}</li>`).join("");
+        document.getElementById("citizenActions").innerHTML = (pb.citizen_actions || []).map(a => `<li>${a}</li>`).join("");
+      }
+
+      if (!stationsPopulated && (data.stations || []).length > 0) {
+        const sel = document.getElementById("stationSelect");
+        data.stations.forEach(st => {
+          const opt = document.createElement("option");
+          opt.value = st.id;
+          opt.textContent = `${st.name} (${st.zone})`;
+          sel.appendChild(opt);
+        });
+        const maxHours = (data.stations[0].hourly_times || []).length;
+        if (maxHours > 1) {
+          document.getElementById("timeScrubber").max = String(maxHours - 1);
+        }
+        stationsPopulated = true;
+      }
 
       const badge = document.getElementById("liveBadge");
       badge.innerHTML = `<span class="h-2 w-2 rounded-full ${data.source_mode === "live" ? "bg-emerald-400" : "bg-amber-400"} animate-pulse"></span> ${data.source}`;
@@ -393,6 +483,9 @@
     async function loadData(useOverrides = false, refresh = false) {
       const params = new URLSearchParams();
       if (refresh) params.set("refresh", "1");
+      const stationId = document.getElementById("stationSelect").value;
+      if (stationId && stationId !== "all") params.set("station_id", stationId);
+      if (activeHourIndex !== null) params.set("hour_index", String(activeHourIndex));
       if (useOverrides) {
         params.set("wind_dir_deg", document.getElementById("slWindDir").value);
         params.set("wind_speed_kmh", document.getElementById("slWindSpd").value);
@@ -404,6 +497,75 @@
       const data = await res.json();
       renderUI(data);
     }
+
+    document.getElementById("stationSelect").addEventListener("change", () => {
+      baselineLoaded = false;
+      loadData(false);
+    });
+
+    document.getElementById("timeScrubber").addEventListener("input", (e) => {
+      activeHourIndex = Number(e.target.value);
+      baselineLoaded = false;
+      clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(() => loadData(false), 90);
+    });
+
+    document.getElementById("liveNowBtn").addEventListener("click", () => {
+      if (replayTimer) { clearInterval(replayTimer); replayTimer = null; document.getElementById("playReplayBtn").textContent = "Play 48h Replay"; }
+      activeHourIndex = null;
+      baselineLoaded = false;
+      loadData(false);
+    });
+
+    document.getElementById("playReplayBtn").addEventListener("click", () => {
+      const btn = document.getElementById("playReplayBtn");
+      const scrubber = document.getElementById("timeScrubber");
+      if (replayTimer) {
+        clearInterval(replayTimer);
+        replayTimer = null;
+        btn.textContent = "Play 48h Replay";
+        return;
+      }
+      btn.textContent = "Pause Replay";
+      if (activeHourIndex === null || activeHourIndex >= Number(scrubber.max)) activeHourIndex = 0;
+      replayTimer = setInterval(() => {
+        activeHourIndex = (activeHourIndex + 1) % (Number(scrubber.max) + 1);
+        scrubber.value = String(activeHourIndex);
+        baselineLoaded = false;
+        loadData(false);
+      }, 900);
+    });
+
+    document.getElementById("alertForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const statusEl = document.getElementById("alertStatus");
+      statusEl.textContent = "Subscribing…";
+      const payload = {
+        channel: document.getElementById("alertChannel").value,
+        target: document.getElementById("alertTarget").value.trim(),
+        threshold_aqi: Number(document.getElementById("alertThreshold").value || 300),
+        station_id: document.getElementById("stationSelect").value || "all",
+      };
+      try {
+        const res = await fetch("/api/alerts/subscribe", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (data.ok) {
+          statusEl.className = "text-[11px] text-emerald-400 min-h-[16px]";
+          statusEl.textContent = `Subscribed (${data.persisted_to}) — alerts at AQI >= ${data.subscription.threshold_aqi}.`;
+          document.getElementById("alertTarget").value = "";
+        } else {
+          statusEl.className = "text-[11px] text-red-400 min-h-[16px]";
+          statusEl.textContent = data.error || "Failed to subscribe.";
+        }
+      } catch (err) {
+        statusEl.className = "text-[11px] text-red-400 min-h-[16px]";
+        statusEl.textContent = "Network error while subscribing.";
+      }
+    });
 
     ["slWindDir", "slWindSpd", "slStubble", "slDust", "slTraffic"].forEach(id => {
       document.getElementById(id).addEventListener("input", () => {

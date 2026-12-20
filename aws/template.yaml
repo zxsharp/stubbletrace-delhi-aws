@@ -117,6 +117,52 @@ Resources:
             Path: /api/attribution
             Method: POST
 
+  AlertsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: lambda/
+      Handler: alerts_handler.lambda_handler
+      Environment:
+        Variables:
+          SNAPSHOT_TABLE: !Ref SnapshotTable
+          ALERT_TOPIC_ARN: !Ref SpikeAlertTopic
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref SnapshotTable
+        - Statement:
+            - Effect: Allow
+              Action:
+                - sns:Subscribe
+              Resource: !Ref SpikeAlertTopic
+      Events:
+        GetPlaybook:
+          Type: HttpApi
+          Properties:
+            Path: /api/grap-playbook
+            Method: GET
+        SubscribeAlert:
+          Type: HttpApi
+          Properties:
+            Path: /api/alerts/subscribe
+            Method: POST
+
+  AttributionErrorAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: Alert when StubbleTrace Attribution Lambda logs errors
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref AttributionFunction
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      AlarmActions:
+        - !Ref SpikeAlertTopic
+
 Outputs:
   ApiEndpoint:
     Description: API Gateway endpoint URL for StubbleTrace attribution API
