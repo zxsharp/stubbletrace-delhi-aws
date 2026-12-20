@@ -1,0 +1,129 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  StubbleTrace — Delhi NCR Smog Source Attribution & Wind-Plume Explainer.
+  Serverless AWS architecture built for WeMakeDevs Winter Hacks 2026.
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Timeout: 20
+    MemorySize: 256
+    Architectures:
+      - arm64
+
+Parameters:
+  EnableBedrock:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+  BedrockModelId:
+    Type: String
+    Default: "amazon.nova-micro-v1:0"
+  NasaFirmsMapKey:
+    Type: String
+    Default: ""
+    NoEcho: true
+
+Resources:
+  RawDataBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+
+  SnapshotTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: pk
+          AttributeType: S
+        - AttributeName: sk
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pk
+          KeyType: HASH
+        - AttributeName: sk
+          KeyType: RANGE
+
+  SpikeAlertTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      DisplayName: StubbleTrace Delhi NCR AQI Spike Alerts
+
+  IngestFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: lambda/
+      Handler: ingest_handler.lambda_handler
+      Environment:
+        Variables:
+          DATA_BUCKET: !Ref RawDataBucket
+          SNAPSHOT_TABLE: !Ref SnapshotTable
+          NASA_FIRMS_MAP_KEY: !Ref NasaFirmsMapKey
+      Policies:
+        - S3WritePolicy:
+            BucketName: !Ref RawDataBucket
+        - DynamoDBCrudPolicy:
+            TableName: !Ref SnapshotTable
+        - SNSPublishMessagePolicy:
+            TopicName: !GetAtt SpikeAlertTopic.TopicName
+      Events:
+        HourlySchedule:
+          Type: Schedule
+          Properties:
+            Schedule: rate(1 hour)
+            Description: Poll Open-Meteo and NASA FIRMS hourly for Delhi NCR
+
+  AttributionFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: lambda/
+      Handler: attribution_handler.lambda_handler
+      Environment:
+        Variables:
+          DATA_BUCKET: !Ref RawDataBucket
+          SNAPSHOT_TABLE: !Ref SnapshotTable
+          NASA_FIRMS_MAP_KEY: !Ref NasaFirmsMapKey
+          ENABLE_BEDROCK: !Ref EnableBedrock
+          BEDROCK_MODEL_ID: !Ref BedrockModelId
+      Policies:
+        - S3ReadPolicy:
+            BucketName: !Ref RawDataBucket
+        - DynamoDBReadPolicy:
+            TableName: !Ref SnapshotTable
+        - Statement:
+            - Effect: Allow
+              Action:
+                - bedrock:InvokeModel
+              Resource: "*"
+      Events:
+        GetAttribution:
+          Type: HttpApi
+          Properties:
+            Path: /api/attribution
+            Method: GET
+        PostAttribution:
+          Type: HttpApi
+          Properties:
+            Path: /api/attribution
+            Method: POST
+
+Outputs:
+  ApiEndpoint:
+    Description: API Gateway endpoint URL for StubbleTrace attribution API
+    Value: !Sub "https://${ServerlessHttpApi}.execute-api.${AWS::Region}.amazonaws.com/api/attribution"
+  RawDataBucketName:
+    Description: S3 bucket storing partitioned air quality & fire snapshots for Athena
+    Value: !Ref RawDataBucket
+  SnapshotTableName:
+    Description: DynamoDB table storing latest Delhi NCR station snapshots
+    Value: !Ref SnapshotTable
